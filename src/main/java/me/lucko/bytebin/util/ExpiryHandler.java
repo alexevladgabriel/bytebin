@@ -35,6 +35,9 @@ import java.util.Map;
 
 public final class ExpiryHandler {
 
+    /** upper bound for a requested lifetime (100 years), to keep date maths sane */
+    private static final long MAX_REQUESTED_MINUTES = Duration.ofDays(36_500).toMinutes();
+
     private final Duration defaultLifetime;
     private final Map<String, Duration> specificLifetimes;
 
@@ -82,6 +85,54 @@ public final class ExpiryHandler {
         }
 
         return new Date(Instant.now().plus(duration).toEpochMilli());
+    }
+
+    /**
+     * Gets the expiry time for content whose client asked for a specific lifetime
+     * (see {@link #parseRequestedLifetime(String)}).
+     *
+     * <p>A request can only shorten the lifetime: it is capped at the one that
+     * would otherwise apply.</p>
+     *
+     * @param userAgent the user agent of the client that posted the content
+     * @param origin the origin of the client that posted the content
+     * @param host the host that was used when posting the content
+     * @param requested the requested lifetime, or null for the default
+     * @return the expiry time, or null if it should never expire
+     */
+    public Date getExpiry(String userAgent, String origin, String host, Duration requested) {
+        Date configured = getExpiry(userAgent, origin, host);
+        if (requested == null) {
+            return configured;
+        }
+
+        Date asked = new Date(Instant.now().plus(requested).toEpochMilli());
+        return configured == null || asked.before(configured) ? asked : configured;
+    }
+
+    /**
+     * Parses a requested lifetime, given as a whole number of minutes.
+     *
+     * @param value the header value, may be null or blank
+     * @return the lifetime, or null if none was requested
+     * @throws IllegalArgumentException if the value is not a positive number of minutes
+     */
+    public static Duration parseRequestedLifetime(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+
+        long minutes;
+        try {
+            minutes = Long.parseLong(value.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("not a number: " + value);
+        }
+
+        if (minutes <= 0 || minutes > MAX_REQUESTED_MINUTES) {
+            throw new IllegalArgumentException("out of range: " + value);
+        }
+        return Duration.ofMinutes(minutes);
     }
 
     private static Duration toDuration(long minutes) {

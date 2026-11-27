@@ -49,6 +49,7 @@ import javax.annotation.Nonnull;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -60,6 +61,8 @@ public final class PostHandler implements Route.Handler {
     private static final Logger LOGGER = LogManager.getLogger(PostHandler.class);
 
     public static final String ALLOW_MODIFICATION_HEADER = "Allow-Modification";
+    /** optional lifetime in minutes; can only shorten the configured one */
+    public static final String EXPIRY_HEADER = "Bytebin-Expiry";
 
     private final BytebinServer server;
     private final LogHandler logHandler;
@@ -120,7 +123,15 @@ public final class PostHandler implements Route.Handler {
         String host = ctx.getHostAndPort();
         Map<String, String> headers = ctx.headerMap();
 
-        Date expiry = this.expiryHandler.getExpiry(userAgent, origin, host);
+        Duration requestedLifetime;
+        try {
+            requestedLifetime = ExpiryHandler.parseRequestedLifetime(ctx.header(EXPIRY_HEADER).valueOrNull());
+        } catch (IllegalArgumentException e) {
+            Metrics.recordRejectedRequest("POST", "invalid_expiry", ctx);
+            throw new StatusCodeException(StatusCode.BAD_REQUEST, "Invalid " + EXPIRY_HEADER + " header: expected a positive number of minutes");
+        }
+
+        Date expiry = this.expiryHandler.getExpiry(userAgent, origin, host, requestedLifetime);
 
         // check max content length
         if (content.length > this.maxContentLength) {

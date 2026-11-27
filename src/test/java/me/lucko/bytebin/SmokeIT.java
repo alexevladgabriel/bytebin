@@ -53,4 +53,35 @@ class SmokeIT {
         assertEquals(200, get.statusCode());
         assertEquals(content, get.body());
     }
+
+    @Test
+    void postWithRequestedExpiry() throws Exception {
+        HttpResponse<String> post = send(HttpRequest.newBuilder(URI.create(BASE_URL + "/post"))
+                .header("Content-Type", "text/plain")
+                .header("User-Agent", "bytebin-smoke-test")
+                .header("Bytebin-Expiry", "60")
+                .POST(HttpRequest.BodyPublishers.ofString("expires soon")));
+        assertEquals(201, post.statusCode(), post.body());
+    }
+
+    @Test
+    void postWithInvalidExpiryIsRejected() throws Exception {
+        HttpResponse<String> post = send(HttpRequest.newBuilder(URI.create(BASE_URL + "/post"))
+                .header("Content-Type", "text/plain")
+                .header("User-Agent", "bytebin-smoke-test")
+                .header("Bytebin-Expiry", "soon")
+                .POST(HttpRequest.BodyPublishers.ofString("bad expiry")));
+        assertEquals(400, post.statusCode(), post.body());
+    }
+
+    @Test
+    void corsAllowsExpiryHeader() throws Exception {
+        HttpResponse<String> preflight = send(HttpRequest.newBuilder(URI.create(BASE_URL + "/post"))
+                .header("Origin", "https://paste.example.com")
+                .header("Access-Control-Request-Method", "POST")
+                .header("Access-Control-Request-Headers", "content-type,bytebin-expiry")
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()));
+        String allowed = preflight.headers().firstValue("Access-Control-Allow-Headers").orElse("");
+        assertTrue(allowed.toLowerCase().contains("bytebin-expiry"), "allowed headers: " + allowed);
+    }
 }

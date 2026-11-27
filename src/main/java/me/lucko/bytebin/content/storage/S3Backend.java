@@ -79,6 +79,11 @@ public class S3Backend implements StorageBackend {
                     .responseChecksumValidation(ResponseChecksumValidation.WHEN_REQUIRED);
         }
 
+        // MinIO, Ceph & co. usually want http://host/bucket rather than http://bucket.host
+        if (Boolean.parseBoolean(System.getenv("AWS_S3_FORCE_PATH_STYLE"))) {
+            builder = builder.forcePathStyle(true);
+        }
+
         this.client = builder.build();
     }
 
