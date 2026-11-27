@@ -120,6 +120,13 @@ public final class GetHandler implements Route.Handler {
                 throw new StatusCodeException(StatusCode.NOT_FOUND, "Invalid path");
             }
 
+            // expired content can linger in the cache (and in storage until the
+            // next invalidation run): never serve it
+            if (content.getExpiry() != null && content.isExpired(Instant.now())) {
+                Metrics.recordRejectedRequest("GET", "expired", ctx);
+                throw new StatusCodeException(StatusCode.NOT_FOUND, "Invalid path");
+            }
+
             if (rateLimitResult.isRealUser()) {
                 Metrics.recordRequest("GET", ctx);
                 this.logHandler.logGet(

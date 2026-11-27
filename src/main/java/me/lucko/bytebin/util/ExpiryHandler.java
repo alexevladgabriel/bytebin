@@ -26,11 +26,16 @@
 package me.lucko.bytebin.util;
 
 import com.google.common.base.Functions;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 public final class ExpiryHandler {
@@ -40,6 +45,8 @@ public final class ExpiryHandler {
 
     private final Duration defaultLifetime;
     private final Map<String, Duration> specificLifetimes;
+    /** keys that may pick any lifetime, including "never" */
+    private final List<byte[]> unlimitedKeys;
 
     /**
      * Creates a new expiry handler.
@@ -48,6 +55,21 @@ public final class ExpiryHandler {
      * @param lifetimeSpecific the number of minutes before content from certain sources should expire
      */
     public ExpiryHandler(long lifetime, Map<String, Long> lifetimeSpecific) {
+        this(lifetime, lifetimeSpecific, List.of());
+    }
+
+    /**
+     * Creates a new expiry handler.
+     *
+     * @param lifetime the number of minutes before content should expire
+     * @param lifetimeSpecific the number of minutes before content from certain sources should expire
+     * @param unlimitedKeys keys that may request any lifetime, including none
+     */
+    public ExpiryHandler(long lifetime, Map<String, Long> lifetimeSpecific, Collection<String> unlimitedKeys) {
+        this.unlimitedKeys = unlimitedKeys.stream()
+                .filter(key -> !key.isBlank())
+                .map(key -> key.getBytes(StandardCharsets.UTF_8))
+                .collect(ImmutableList.toImmutableList());
         this.defaultLifetime = toDuration(lifetime);
         this.specificLifetimes = lifetimeSpecific.entrySet().stream().collect(ImmutableMap.toImmutableMap(
                 Map.Entry::getKey,
@@ -101,8 +123,24 @@ public final class ExpiryHandler {
      * @return the expiry time, or null if it should never expire
      */
     public Date getExpiry(String userAgent, String origin, String host, Duration requested) {
+        return getExpiry(userAgent, origin, host, requested, false);
+    }
+
+    /**
+     * Gets the expiry time for content whose client asked for a specific lifetime.
+     *
+     * @param unlimited if the client presented a valid unlimited key, in which
+     *                  case the request is not capped and "never" is honoured
+     * @return the expiry time, or null if it should never expire
+     */
+    public Date getExpiry(String userAgent, String origin, String host, Duration requested, boolean unlimited) {
+        if (unlimited && requested != null) {
+            return requested.isZero() ? null : new Date(Instant.now().plus(requested).toEpochMilli());
+        }
+
         Date configured = getExpiry(userAgent, origin, host);
-        if (requested == null) {
+        if (requested == null || requested.isZero()) {
+            // "never" without a key just means "as long as allowed"
             return configured;
         }
 
@@ -111,15 +149,19 @@ public final class ExpiryHandler {
     }
 
     /**
-     * Parses a requested lifetime, given as a whole number of minutes.
+     * Parses a requested lifetime, given as a whole number of minutes or "never".
      *
      * @param value the header value, may be null or blank
-     * @return the lifetime, or null if none was requested
+     * @return the lifetime, {@link Duration#ZERO} for "never", or null if none was requested
      * @throws IllegalArgumentException if the value is not a positive number of minutes
      */
     public static Duration parseRequestedLifetime(String value) {
         if (value == null || value.isBlank()) {
             return null;
+        }
+
+        if (value.trim().equalsIgnoreCase("never")) {
+            return Duration.ZERO;
         }
 
         long minutes;
@@ -133,6 +175,21 @@ public final class ExpiryHandler {
             throw new IllegalArgumentException("out of range: " + value);
         }
         return Duration.ofMinutes(minutes);
+    }
+
+    /**
+     * Checks a key against the configured unlimited keys, in constant time.
+     *
+     * @param key the presented key
+     * @return true if it is one of the unlimited keys
+     */
+    public boolean isUnlimitedKey(String key) {
+        byte[] presented = key.getBytes(StandardCharsets.UTF_8);
+        boolean match = false;
+        for (byte[] candidate : this.unlimitedKeys) {
+            match |= MessageDigest.isEqual(candidate, presented);
+        }
+        return match;
     }
 
     private static Duration toDuration(long minutes) {

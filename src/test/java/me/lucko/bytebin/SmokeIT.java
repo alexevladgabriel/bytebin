@@ -79,9 +79,31 @@ class SmokeIT {
         HttpResponse<String> preflight = send(HttpRequest.newBuilder(URI.create(BASE_URL + "/post"))
                 .header("Origin", "https://paste.example.com")
                 .header("Access-Control-Request-Method", "POST")
-                .header("Access-Control-Request-Headers", "content-type,bytebin-expiry")
+                .header("Access-Control-Request-Headers", "content-type,bytebin-expiry,bytebin-expiry-key")
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody()));
         String allowed = preflight.headers().firstValue("Access-Control-Allow-Headers").orElse("");
         assertTrue(allowed.toLowerCase().contains("bytebin-expiry"), "allowed headers: " + allowed);
+        assertTrue(allowed.toLowerCase().contains("bytebin-expiry-key"), "allowed headers: " + allowed);
+    }
+
+    @Test
+    void neverWithoutKeyIsAccepted() throws Exception {
+        HttpResponse<String> post = send(HttpRequest.newBuilder(URI.create(BASE_URL + "/post"))
+                .header("Content-Type", "text/plain")
+                .header("User-Agent", "bytebin-smoke-test")
+                .header("Bytebin-Expiry", "never")
+                .POST(HttpRequest.BodyPublishers.ofString("as long as allowed")));
+        assertEquals(201, post.statusCode(), post.body());
+    }
+
+    @Test
+    void wrongExpiryKeyIsRejected() throws Exception {
+        HttpResponse<String> post = send(HttpRequest.newBuilder(URI.create(BASE_URL + "/post"))
+                .header("Content-Type", "text/plain")
+                .header("User-Agent", "bytebin-smoke-test")
+                .header("Bytebin-Expiry", "never")
+                .header("Bytebin-Expiry-Key", "not-a-real-key")
+                .POST(HttpRequest.BodyPublishers.ofString("keep me")));
+        assertEquals(401, post.statusCode(), post.body());
     }
 }

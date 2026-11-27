@@ -152,7 +152,8 @@ public final class Bytebin implements AutoCloseable {
 
         ExpiryHandler expiryHandler = new ExpiryHandler(
                 config.getLong(Option.MAX_CONTENT_LIFETIME, -1), // never expire by default
-                config.getLongMap(Option.MAX_CONTENT_LIFETIME_USER_AGENTS)
+                config.getLongMap(Option.MAX_CONTENT_LIFETIME_USER_AGENTS),
+                config.getStringList(Option.UNLIMITED_LIFETIME_KEYS)
         );
 
         boolean metrics = config.getBoolean(Option.METRICS, true);

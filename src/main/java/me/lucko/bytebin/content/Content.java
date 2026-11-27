@@ -29,6 +29,7 @@ import com.j256.ormlite.field.DataType;
 import com.j256.ormlite.field.DatabaseField;
 import com.j256.ormlite.table.DatabaseTable;
 
+import java.time.Instant;
 import java.util.Date;
 import java.util.concurrent.CompletableFuture;
 
@@ -121,6 +122,17 @@ public final class Content {
 
     public Date getExpiry() {
         return this.expiry;
+    }
+
+    /**
+     * Gets if the content has expired, i.e. should no longer be served even if
+     * the invalidation task hasn't deleted it yet (or it is still cached).
+     *
+     * @param now the current time
+     * @return true if expired
+     */
+    public boolean isExpired(Instant now) {
+        return this.expiry != null && !this.expiry.toInstant().isAfter(now);
     }
 
     public void setExpiry(Date expiry) {

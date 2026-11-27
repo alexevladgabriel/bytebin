@@ -68,7 +68,9 @@ You should then (hopefully!) be able to access the application at `http://localh
   * You should also specify `Content-Type` and `User-Agent` headers, but this is not required.
 * Ideally, content should be compressed with GZIP or another mechanism before being uploaded.
   * Include the `Content-Encoding: <type>` header if this is the case.
-* Optionally send `Bytebin-Expiry: <minutes>` to delete the content sooner than usual. It can only shorten the configured lifetime (`BYTEBIN_CONTENT_EXPIRY`), never extend it; anything that isn't a positive whole number of minutes is rejected with `400`.
+* Optionally send `Bytebin-Expiry: <minutes>` to delete the content sooner than usual. It can only shorten the configured lifetime (`BYTEBIN_CONTENT_EXPIRY`), never extend it; anything that isn't a positive whole number of minutes (or `never`) is rejected with `400`.
+  * Clients holding one of the `BYTEBIN_CONTENT_EXPIRY_KEYS` (comma-separated) can send it as `Bytebin-Expiry-Key: <key>` to lift that cap: any lifetime, or `never`. A wrong key gets `401`; `never` without a key just means the configured lifetime.
+  * Expired content is never served, even while it is still cached or waiting for the next cleanup run.
   * bytebin will compress server-side using gzip if no encoding is specified - but it is better (for performance reasons) if the client does this instead.
 * A unique key that identifies the content will be returned. You can find it:
   * In the response `Location` header.

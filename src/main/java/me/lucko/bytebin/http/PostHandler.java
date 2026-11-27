@@ -63,6 +63,8 @@ public final class PostHandler implements Route.Handler {
     public static final String ALLOW_MODIFICATION_HEADER = "Allow-Modification";
     /** optional lifetime in minutes; can only shorten the configured one */
     public static final String EXPIRY_HEADER = "Bytebin-Expiry";
+    /** optional key that lifts the cap, so EXPIRY_HEADER may be longer or "never" */
+    public static final String EXPIRY_KEY_HEADER = "Bytebin-Expiry-Key";
 
     private final BytebinServer server;
     private final LogHandler logHandler;
@@ -128,10 +130,17 @@ public final class PostHandler implements Route.Handler {
             requestedLifetime = ExpiryHandler.parseRequestedLifetime(ctx.header(EXPIRY_HEADER).valueOrNull());
         } catch (IllegalArgumentException e) {
             Metrics.recordRejectedRequest("POST", "invalid_expiry", ctx);
-            throw new StatusCodeException(StatusCode.BAD_REQUEST, "Invalid " + EXPIRY_HEADER + " header: expected a positive number of minutes");
+            throw new StatusCodeException(StatusCode.BAD_REQUEST, "Invalid " + EXPIRY_HEADER + " header: expected a positive number of minutes or 'never'");
         }
 
-        Date expiry = this.expiryHandler.getExpiry(userAgent, origin, host, requestedLifetime);
+        String expiryKey = ctx.header(EXPIRY_KEY_HEADER).value("");
+        boolean unlimited = !expiryKey.isEmpty();
+        if (unlimited && !this.expiryHandler.isUnlimitedKey(expiryKey)) {
+            Metrics.recordRejectedRequest("POST", "invalid_expiry_key", ctx);
+            throw new StatusCodeException(StatusCode.UNAUTHORIZED, EXPIRY_KEY_HEADER + " is invalid");
+        }
+
+        Date expiry = this.expiryHandler.getExpiry(userAgent, origin, host, requestedLifetime, unlimited);
 
         // check max content length
         if (content.length > this.maxContentLength) {

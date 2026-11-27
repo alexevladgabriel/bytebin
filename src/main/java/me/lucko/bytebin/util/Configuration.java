@@ -174,6 +174,7 @@ public class Configuration {
         MAX_CONTENT_LENGTH("maxContentLengthMb", "bytebin.content.maxsize"), // mb
         MAX_CONTENT_LIFETIME("lifetimeMinutes", "bytebin.content.expiry"), // minutes
         MAX_CONTENT_LIFETIME_USER_AGENTS("lifetimeMinutesByUserAgent", "bytebin.content.expiry.useragents"), // minutes
+        UNLIMITED_LIFETIME_KEYS("lifetimeUnlimitedKeys", "bytebin.content.expiry.keys"), // list
 
         CACHE_EXPIRY("cacheExpiryMinutes", "bytebin.cache.expiry"), // minutes
         CACHE_MAX_SIZE("cacheMaxSizeMb", "bytebin.cache.maxsize"), // mb

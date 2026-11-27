@@ -126,7 +126,7 @@ public class BytebinServer extends Jooby {
 
         // define route handlers
         routes(() -> {
-            List<String> allowedHeaders = new ArrayList<>(List.of("Content-Type", "Accept", "Origin", "Content-Encoding", RateLimitHandler.HEADER_API_KEY, RateLimitHandler.HEADER_FORWARDED_IP, PostHandler.EXPIRY_HEADER));
+            List<String> allowedHeaders = new ArrayList<>(List.of("Content-Type", "Accept", "Origin", "Content-Encoding", RateLimitHandler.HEADER_API_KEY, RateLimitHandler.HEADER_FORWARDED_IP, PostHandler.EXPIRY_HEADER, PostHandler.EXPIRY_KEY_HEADER));
             if (allowModification) {
                 allowedHeaders.add(PostHandler.ALLOW_MODIFICATION_HEADER);
             }

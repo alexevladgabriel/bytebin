@@ -5,9 +5,11 @@ import org.junit.jupiter.api.Test;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -60,5 +62,33 @@ class ExpiryHandlerTest {
             assertThrows(IllegalArgumentException.class, () -> ExpiryHandler.parseRequestedLifetime(bad), bad);
         }
         assertTrue(ExpiryHandler.parseRequestedLifetime("52560000").toDays() > 36_000);
+    }
+
+    @Test
+    void neverWithoutKeyFallsBackToConfigured() {
+        ExpiryHandler handler = new ExpiryHandler(60, Map.of());
+        assertEquals(Duration.ZERO, ExpiryHandler.parseRequestedLifetime("never"));
+        Date expiry = handler.getExpiry("ua", "origin", "host", Duration.ZERO, false);
+        assertEquals(60, minutesFromNow(expiry));
+    }
+
+    @Test
+    void unlimitedKeyLiftsTheCap() {
+        ExpiryHandler handler = new ExpiryHandler(60, Map.of(), List.of("owner-secret"));
+        assertNull(handler.getExpiry("ua", "origin", "host", Duration.ZERO, true));
+        Date year = handler.getExpiry("ua", "origin", "host", Duration.ofDays(365), true);
+        assertEquals(Duration.ofDays(365).toMinutes(), minutesFromNow(year));
+        // no request with a key: the normal lifetime still applies
+        assertEquals(60, minutesFromNow(handler.getExpiry("ua", "origin", "host", null, true)));
+    }
+
+    @Test
+    void matchesOnlyConfiguredKeys() {
+        ExpiryHandler handler = new ExpiryHandler(60, Map.of(), List.of("owner-secret", " ", ""));
+        assertTrue(handler.isUnlimitedKey("owner-secret"));
+        assertFalse(handler.isUnlimitedKey("owner-secreT"));
+        assertFalse(handler.isUnlimitedKey(""));
+        assertFalse(handler.isUnlimitedKey(" "));
+        assertFalse(new ExpiryHandler(60, Map.of()).isUnlimitedKey("owner-secret"));
     }
 }
